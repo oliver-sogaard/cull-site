@@ -1,98 +1,68 @@
 /**
  * The only code that runs for cull.photography. Every page, image and
- * script is a plain file served by Cloudflare without it. Cloudflare's file
- * serving ignores Range requests, and Safari will not play a video from a
- * server that does: so requests for the films come here (see
- * `run_worker_first` in wrangler.jsonc) and are answered with the slice the
- * browser asked for.
+ * script is a plain file served by Cloudflare without it.
+ *
+ * The films are the exception. Cloudflare's file serving ignores Range
+ * requests, and Safari will not play a video from a server that does. So
+ * requests for .mp4 files come here (see `run_worker_first` in
+ * wrangler.jsonc) and are answered from a storage bucket holding the same
+ * files, which can hand over any slice of a file without this code
+ * touching the bytes. `node deploy.mjs` keeps the bucket in step with docs/.
  */
-import { parseRange } from "./range.mjs";
-
-/** Headers of the stored file that still describe a slice of it. */
-const KEPT_HEADERS = ["content-type", "etag", "last-modified", "cache-control", "access-control-allow-origin", "x-content-type-options"];
-
-/**
- * Pass through only the bytes from `start` to `end` (inclusive) of a stream.
- * Chunks are handed on as they arrive; the file is never held in memory.
- */
-function sliceStream(body, start, end) {
-  let position = 0;
-  return body.pipeThrough(
-    new TransformStream({
-      transform(chunk, controller) {
-        const chunkStart = position;
-        position += chunk.byteLength;
-        if (position <= start || chunkStart > end) return;
-        controller.enqueue(chunk.subarray(Math.max(0, start - chunkStart), Math.min(chunk.byteLength, end - chunkStart + 1)));
-        if (position > end) controller.terminate();
-      },
-    }),
-  );
-}
+import { alreadyHas, parseRange, rangeStillApplies } from "./range.mjs";
 
 /**
- * File sizes this instance has already measured, keyed by path and ETag.
- * Cloudflare hands the file over without a Content-Length, and a slice
- * cannot be described without the total. A file's size never changes for a
- * given ETag, so measuring once and remembering is safe.
+ * What every file on the site is served with (build.mjs writes the same
+ * three into docs/_headers; that file does not apply to answers from here).
  */
-const knownSizes = new Map();
+const SITE_HEADERS = {
+  "access-control-allow-origin": "*",
+  "cache-control": "public, max-age=600",
+  "x-content-type-options": "nosniff",
+};
 
 export default {
   async fetch(request, env) {
-    const rangeHeader = request.headers.get("range");
-    const isRead = request.method === "GET" || request.method === "HEAD";
+    if (request.method !== "GET" && request.method !== "HEAD") return env.ASSETS.fetch(request);
 
-    if (!isRead || !rangeHeader) {
-      const response = await env.ASSETS.fetch(request);
-      if (!isRead) return response;
-      const headers = new Headers(response.headers);
-      headers.set("accept-ranges", "bytes");
-      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
-    }
+    const key = decodeURIComponent(new URL(request.url).pathname.slice(1));
+    const film = await env.FILMS.head(key);
+    // Not in the bucket (a film added without running the deploy script):
+    // the plain file still plays everywhere but Safari.
+    if (!film) return env.ASSETS.fetch(request);
 
-    // Ask for the whole file: no Range, and no conditional headers that could turn the answer into a 304.
-    const whole = await env.ASSETS.fetch(new Request(request.url, { method: "GET" }));
-    if (!whole.ok || !whole.body) return whole;
-
-    // The first request for a file reads it once to learn its size (and is
-    // answered from that copy). Later ones stream only the slice.
-    const sizeKey = `${new URL(request.url).pathname} ${whole.headers.get("etag")}`;
-    let size = knownSizes.get(sizeKey);
-    let measured = null;
-    if (size === undefined) {
-      measured = new Uint8Array(await whole.arrayBuffer());
-      size = measured.byteLength;
-      knownSizes.set(sizeKey, size);
-    }
-
-    const range = parseRange(rangeHeader, size);
-    const headers = new Headers();
-    for (const name of KEPT_HEADERS) {
-      const value = whole.headers.get(name);
-      if (value) headers.set(name, value);
-    }
+    const headers = new Headers(SITE_HEADERS);
+    film.writeHttpMetadata(headers);
+    headers.set("etag", film.httpEtag);
+    headers.set("last-modified", film.uploaded.toUTCString());
     headers.set("accept-ranges", "bytes");
-    const isHead = request.method === "HEAD";
 
-    if (range === null || range === "unsatisfiable") {
-      const isWhole = range === null;
-      headers.set(isWhole ? "content-length" : "content-range", isWhole ? String(size) : `bytes */${size}`);
-      const body = isWhole && !isHead ? (measured ?? whole.body) : null;
-      if (body !== whole.body && !measured) await whole.body.cancel();
-      return new Response(body, { status: isWhole ? 200 : 416, headers });
+    // The client already holds this exact file: nothing to send.
+    if (alreadyHas(request.headers.get("if-none-match"), film.httpEtag)) {
+      return new Response(null, { status: 304, headers });
     }
 
-    const length = range.end - range.start + 1;
-    headers.set("content-range", `bytes ${range.start}-${range.end}/${size}`);
+    // A slice is only safe if the client's partial copy is of this same file.
+    const file = { etag: film.httpEtag, lastModified: headers.get("last-modified") };
+    const rangeHeader = request.headers.get("range");
+    const range = rangeHeader && rangeStillApplies(request.headers.get("if-range"), file) ? parseRange(rangeHeader, film.size) : null;
+
+    if (range === "unsatisfiable") {
+      headers.set("content-range", `bytes */${film.size}`);
+      return new Response(null, { status: 416, headers });
+    }
+
+    const start = range ? range.start : 0;
+    const length = range ? range.end - range.start + 1 : film.size;
     headers.set("content-length", String(length));
-    if (isHead) {
-      if (!measured) await whole.body.cancel();
-      return new Response(null, { status: 206, headers });
-    }
-    const body = measured
-      ? measured.subarray(range.start, range.end + 1)
-      : sliceStream(whole.body, range.start, range.end).pipeThrough(new FixedLengthStream(length));
-    return new Response(body, { status: 206, headers });
+    if (range) headers.set("content-range", `bytes ${range.start}-${range.end}/${film.size}`);
+    const status = range ? 206 : 200;
+    if (request.method === "HEAD") return new Response(null, { status, headers });
+
+    // Only if the file is still the one just measured: a slice of a file
+    // replaced a moment ago would not match the headers above.
+    const object = await env.FILMS.get(key, { range: { offset: start, length }, onlyIf: { etagMatches: film.etag } });
+    if (!object || !object.body) return new Response("The film changed while it was being sent. Try again.", { status: 503, headers: { "retry-after": "1" } });
+    return new Response(object.body, { status, headers });
   },
 };

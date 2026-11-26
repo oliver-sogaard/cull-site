@@ -36,3 +36,26 @@ test("anything that is not one well-formed byte range is ignored, so the whole f
     assert.equal(parseRange(header, SIZE), null, String(header));
   }
 });
+
+test("If-Range: the range stands only when the client's copy is this exact file", async () => {
+  const { rangeStillApplies } = await import("./range.mjs");
+  const file = { etag: '"abc"', lastModified: "Thu, 26 Nov 2026 10:00:00 GMT" };
+  assert.equal(rangeStillApplies(null, file), true);
+  assert.equal(rangeStillApplies('"abc"', file), true);
+  assert.equal(rangeStillApplies("Thu, 26 Nov 2026 10:00:00 GMT", file), true);
+  // A different file, a weak tag (never good enough to splice bytes), or nothing to compare with.
+  assert.equal(rangeStillApplies('"old"', file), false);
+  assert.equal(rangeStillApplies('W/"abc"', { ...file, etag: 'W/"abc"' }), false);
+  assert.equal(rangeStillApplies("Wed, 25 Nov 2026 10:00:00 GMT", file), false);
+  assert.equal(rangeStillApplies('"abc"', { etag: null, lastModified: null }), false);
+});
+
+test("If-None-Match: true when the client already holds this file", async () => {
+  const { alreadyHas } = await import("./range.mjs");
+  assert.equal(alreadyHas(null, '"abc"'), false);
+  assert.equal(alreadyHas('"abc"', '"abc"'), true);
+  assert.equal(alreadyHas('"x", W/"abc"', '"abc"'), true);
+  assert.equal(alreadyHas("*", '"abc"'), true);
+  assert.equal(alreadyHas('"x"', '"abc"'), false);
+  assert.equal(alreadyHas('"abc"', null), false);
+});

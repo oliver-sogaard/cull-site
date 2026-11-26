@@ -6,6 +6,9 @@
   // Runs for the films only (see run_worker_first): it answers the Range
   // requests Safari needs to play a video. Everything else is a plain file.
   "main": "./worker/index.mjs",
+  // A copy of the films, in storage that can serve any slice of a file.
+  // `node deploy.mjs` uploads them before it deploys.
+  "r2_buckets": [{ "binding": "FILMS", "bucket_name": "cull-site-films" }],
   "assets": {
     "directory": "./docs",
     "binding": "ASSETS",
