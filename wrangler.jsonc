@@ -1,0 +1,13 @@
+{
+  // cull.photography on Cloudflare: the committed docs/ folder, served as it is.
+  // Nothing is built in the cloud; `node build.mjs` runs on the owner's machine.
+  "name": "cull-site",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./docs",
+    // /pro serves pro.html; /pro.html and /pro/ redirect to /pro, query string kept.
+    "html_handling": "auto-trailing-slash",
+    // Unknown addresses get docs/404.html with a 404 status.
+    "not_found_handling": "404-page"
+  }
+}

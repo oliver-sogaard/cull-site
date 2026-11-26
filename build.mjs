@@ -571,6 +571,14 @@ function build() {
   );
   fs.writeFileSync(path.join(out, "robots.txt"), `User-agent: *\nDisallow: /thanks\nDisallow: /thanks.html\n\nSitemap: ${config.url}sitemap.xml\n`);
   fs.writeFileSync(path.join(out, ".nojekyll"), "");
+  // Cloudflare serves the site and reads its response headers from this file. They repeat
+  // what GitHub Pages sent, so the move changes nothing a browser can see: ten minutes of
+  // caching, and any origin may fetch (the licence desk at api.cull.photography loads its
+  // fonts from /assets/fonts/, which only works with that header).
+  fs.writeFileSync(
+    path.join(out, "_headers"),
+    ["/*", "  Access-Control-Allow-Origin: *", "  Cache-Control: public, max-age=600", "  X-Content-Type-Options: nosniff", ""].join("\n"),
+  );
   fs.writeFileSync(path.join(out, `${config.indexNowKey}.txt`), config.indexNowKey);
   console.log(`built ${pages.length} pages → ${out}`);
 }
