@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * cull-site build: content in `content/` (Markdown and the hero's data) and `pages/` (HTML
- * bodies) → `docs/` (what GitHub Pages serves, from the main branch). No dependencies: the
+ * bodies) → `docs/` (what Cloudflare serves; `node deploy.mjs` puts it there). No dependencies: the
  * Markdown the legal texts and the changelog use is headings, paragraphs, lists, bold and
  * links, and that is what `md()` renders.
  *
@@ -126,8 +126,7 @@ const assetHash = (file) =>
   crypto.createHash("sha256").update(fs.readFileSync(path.join(here, "assets", file))).digest("hex").slice(0, 10);
 const asset = (file) => `./assets/${file}?v=${assetHash(file)}`;
 
-/** A page's public address: the home page is the bare domain, the rest their file. */
-/** A page's public address: no extension. GitHub Pages serves /pro from pro.html, and the old .html addresses keep working. */
+/** A page's public address: no extension. Cloudflare serves /pro from pro.html and sends the old .html addresses on to it. */
 const pageUrl = (slug) => (slug === "index" ? config.url : `${config.url}${slug}`);
 
 /** The nav pill: the same on every page, the current page marked. On phones only Download and Pro stay. */
@@ -318,8 +317,8 @@ function thanksPage(read) {
     // Reached from the checkout, never from a search.
     index: false,
     // The address carries the id that unlocks the key: it is sent to no
-    // other site, and the page runs nothing but its own script. GitHub Pages
-    // sets no headers, so both rules are meta tags.
+    // other site, and the page runs nothing but its own script. Both rules
+    // are meta tags, so they hold wherever the page is served.
     head: [
       `<meta name="referrer" content="no-referrer">`,
       `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src ${config.store.apiUrl}; base-uri 'none'; form-action 'none'">`,
@@ -364,7 +363,7 @@ ${md(source).replace(/^<h1[^>]*>.*<\/h1>\n?/, "")}
   return layout({ slug, title: `${title} · CULL`, description, body, bodyClass });
 }
 
-/** GitHub Pages serves this at every address that does not exist, at any depth, so
+/** Cloudflare serves this at every address that does not exist, at any depth, so
  *  its links and assets are absolute; the shell's relative ones are rewritten. */
 function notFoundPage(read) {
   const html = layout({
@@ -566,9 +565,7 @@ function build() {
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${listed.map((p) => `  <url><loc>${pageUrl(p.slug)}</loc><lastmod>${lastmod(p.sources)}</lastmod></url>`).join("\n")}\n</urlset>\n`,
   );
   fs.writeFileSync(path.join(out, "robots.txt"), `User-agent: *\nDisallow: /thanks\nDisallow: /thanks.html\n\nSitemap: ${config.url}sitemap.xml\n`);
-  fs.writeFileSync(path.join(out, ".nojekyll"), "");
-  // Cloudflare serves the site and reads its response headers from this file. They repeat
-  // what GitHub Pages sent, so the move changes nothing a browser can see: ten minutes of
+  // Cloudflare serves the site and reads its response headers from this file: ten minutes of
   // caching, and any origin may fetch (the licence desk at api.cull.photography loads its
   // fonts from /assets/fonts/, which only works with that header).
   fs.writeFileSync(
