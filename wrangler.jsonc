@@ -3,6 +3,9 @@
   // Nothing is built in the cloud; `node build.mjs` runs on the owner's machine.
   "name": "cull-site",
   "compatibility_date": "2026-11-01",
+  // The real address. www is sent on here by www-redirect/.
+  "routes": [{ "pattern": "cull.photography", "custom_domain": true }],
+  "workers_dev": false,
   // Runs for the films only (see run_worker_first): it answers the Range
   // requests Safari needs to play a video. Everything else is a plain file.
   "main": "./worker/index.mjs",

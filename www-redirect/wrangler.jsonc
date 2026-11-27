@@ -1,0 +1,9 @@
+{
+  // Sends www.cull.photography on to cull.photography.
+  // Deployed by hand, once: `npx wrangler@4 deploy` in this folder.
+  "name": "cull-site-www",
+  "main": "./index.mjs",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "www.cull.photography", "custom_domain": true }]
+}
