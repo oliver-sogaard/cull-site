@@ -436,10 +436,6 @@ function build() {
       .replaceAll("url(./site/sheet-desk.jpg)", `url(./site/sheet-desk.jpg?v=${assetHash("site/sheet-desk.jpg")})`)
       .replaceAll("url(./site/sheet-phone.jpg)", `url(./site/sheet-phone.jpg?v=${assetHash("site/sheet-phone.jpg")})`),
   );
-  // GitHub Pages reads the custom domain from this file in the published
-  // folder; the build empties that folder, so it writes the file again.
-  fs.writeFileSync(path.join(out, "CNAME"), "cull.photography\n");
-
   const read = (p) => fs.readFileSync(path.join(here, p), "utf8");
   const pages = [
     { slug: "index", sources: ["pages/home.html", "content/hero"], html: homePage(read) },

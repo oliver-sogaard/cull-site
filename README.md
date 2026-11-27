@@ -2,13 +2,19 @@
 
 The website for CULL: home, formats, changelog, support, privacy policy,
 license terms, terms of sale and the press kit. Static HTML, no framework,
-served by GitHub Pages from `docs/` on `main`.
+served by Cloudflare (a Worker with static assets, see `wrangler.jsonc`) at
+https://cull.photography. `www-redirect/` is a second, tiny Worker that sends
+www.cull.photography on to the bare domain.
 
 ```
 node build.mjs --sync   # copy CHANGELOG.md, legal/*.md, screenshots, fonts from ../cull, then build
 node build.mjs          # build docs/ from content/ + pages/ + assets/
 node serve.mjs          # look at docs/ on http://127.0.0.1:8188/
+node deploy.mjs         # put docs/ on Cloudflare (needs `wrangler login`)
 ```
+
+Nothing is published by pushing to GitHub: the site changes only when
+`node deploy.mjs` is run.
 
 - `content/*.md` — text pages rendered by the small Markdown renderer in
   `build.mjs` (headings, paragraphs, lists, bold, links). `changelog.md`,
