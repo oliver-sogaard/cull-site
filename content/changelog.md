@@ -2,7 +2,7 @@
 
 ## 1.0.1 · 2026-12-10
 
-- A security update. The part of CULL that installs updates on Windows now uses a newer library for unpacking files. Nothing about how you cull changes.
+- Security update.
 
 ## 1.0.0 · 2026-10-20
 
