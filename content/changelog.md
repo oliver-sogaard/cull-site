@@ -1,5 +1,9 @@
 # What's new
 
+## 1.0.1 · 2026-12-10
+
+- A security update. The part of CULL that installs updates on Windows now uses a newer library for unpacking files. Nothing about how you cull changes.
+
 ## 1.0.0 · 2026-10-20
 
 - The first release. CULL is the step before Lightroom: open a folder of RAW files, judge each frame with one key, and the verdicts are already there when you import.
